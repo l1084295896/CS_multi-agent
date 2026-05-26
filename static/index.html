@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智能客服 · 多Agent系统</title>
+<style>
+  :root {
+    --primary: #1a6fb5;
+    --primary-light: #e8f4fd;
+    --success: #22a06b;
+    --warning: #e2a03f;
+    --danger: #d14343;
+    --bg: #f0f2f5;
+    --card: #ffffff;
+    --text: #1e2a3a;
+    --text-secondary: #6b7c93;
+    --border: #e3e8ee;
+    --user-bubble: #1a6fb5;
+    --ai-bubble: #ffffff;
+    --shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .app { display: flex; height: 100vh; }
+
+  /* ── 左侧聊天区 ── */
+  .chat-panel {
+    flex: 1; display: flex; flex-direction: column; min-width: 0;
+    background: var(--bg);
+  }
+
+  .chat-header {
+    background: var(--card); padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 12px;
+  }
+  .chat-header .logo {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--primary), #0d4f80);
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 18px; font-weight: 700;
+  }
+  .chat-header h1 { font-size: 16px; font-weight: 600; }
+  .chat-header .badge {
+    font-size: 11px; background: var(--primary-light);
+    color: var(--primary); padding: 2px 8px; border-radius: 10px;
+    margin-left: auto;
+  }
+
+  .messages {
+    flex: 1; overflow-y: auto; padding: 20px 24px;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+
+  .message { display: flex; gap: 10px; max-width: 75%; animation: fadeIn 0.25s ease; }
+  .message.user { align-self: flex-end; flex-direction: row-reverse; }
+  .message.assistant { align-self: flex-start; }
+
+  .message .avatar {
+    width: 34px; height: 34px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; flex-shrink: 0;
+  }
+  .message.user .avatar { background: var(--primary); color: #fff; }
+  .message.assistant .avatar { background: #e8ecf1; color: var(--text-secondary); }
+
+  .message .bubble {
+    padding: 12px 16px; border-radius: 16px;
+    font-size: 14px; line-height: 1.6; word-break: break-word;
+  }
+  .message.user .bubble {
+    background: var(--user-bubble); color: #fff;
+    border-bottom-right-radius: 4px;
+  }
+  .message.assistant .bubble {
+    background: var(--ai-bubble); color: var(--text);
+    border: 1px solid var(--border);
+    border-bottom-left-radius: 4px;
+    box-shadow: var(--shadow);
+  }
+
+  .message .meta {
+    font-size: 11px; color: var(--text-secondary); margin-top: 4px;
+  }
+  .message.user .meta { text-align: right; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* typing indicator */
+  .typing .bubble {
+    color: var(--text-secondary); font-style: italic;
+  }
+
+  /* ── 输入区 ── */
+  .input-area {
+    background: var(--card); border-top: 1px solid var(--border);
+    padding: 16px 24px; display: flex; gap: 10px; align-items: flex-end;
+  }
+  .input-area textarea {
+    flex: 1; border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 16px; font-size: 14px; font-family: inherit;
+    resize: none; outline: none; max-height: 120px; line-height: 1.5;
+    transition: border-color 0.2s;
+  }
+  .input-area textarea:focus { border-color: var(--primary); }
+  .input-area button {
+    background: var(--primary); color: #fff; border: none;
+    border-radius: 12px; padding: 12px 20px; font-size: 14px;
+    cursor: pointer; font-weight: 600; transition: background 0.2s;
+    white-space: nowrap;
+  }
+  .input-area button:hover { background: #155d96; }
+  .input-area button:disabled { background: #a0c4de; cursor: not-allowed; }
+
+  .quick-actions {
+    padding: 0 24px 8px; display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .quick-actions button {
+    font-size: 12px; border: 1px solid var(--border); border-radius: 16px;
+    padding: 6px 14px; background: var(--card); cursor: pointer;
+    color: var(--text-secondary); transition: all 0.2s;
+  }
+  .quick-actions button:hover {
+    border-color: var(--primary); color: var(--primary);
+    background: var(--primary-light);
+  }
+
+  /* ── 右侧面板 ── */
+  .side-panel {
+    width: 320px; background: var(--card); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow-y: auto;
+  }
+
+  .side-section {
+    padding: 16px 20px; border-bottom: 1px solid var(--border);
+  }
+  .side-section h2 {
+    font-size: 12px; text-transform: uppercase; color: var(--text-secondary);
+    letter-spacing: 0.5px; margin-bottom: 12px; font-weight: 600;
+  }
+
+  /* pipeline */
+  .pipeline { display: flex; flex-direction: column; gap: 8px; }
+  .pipeline-node {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+    border-radius: 10px; border: 1px solid var(--border);
+    font-size: 13px; transition: all 0.3s;
+  }
+  .pipeline-node .dot {
+    width: 10px; height: 10px; border-radius: 50%; background: #ccc;
+  }
+  .pipeline-node.active .dot { background: var(--primary); box-shadow: 0 0 0 3px rgba(26,111,181,0.2); }
+  .pipeline-node.done .dot { background: var(--success); }
+  .pipeline-node.error .dot { background: var(--danger); }
+
+  .info-row {
+    display: flex; justify-content: space-between; font-size: 13px;
+    padding: 6px 0;
+  }
+  .info-row .label { color: var(--text-secondary); }
+  .info-row .value { font-weight: 500; }
+
+  .tag {
+    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    font-size: 11px; font-weight: 600;
+  }
+  .tag.green { background: #dcf5e8; color: var(--success); }
+  .tag.orange { background: #fef3d6; color: var(--warning); }
+  .tag.red { background: #fde8e8; color: var(--danger); }
+  .tag.blue { background: var(--primary-light); color: var(--primary); }
+
+  /* empty state */
+  .empty-state {
+    flex: 1; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; color: var(--text-secondary); gap: 12px;
+    padding: 40px 24px;
+  }
+  .empty-state .icon { font-size: 48px; }
+  .empty-state p { font-size: 14px; text-align: center; }
+
+  /* responsive */
+  @media (max-width: 768px) {
+    .side-panel { display: none; }
+    .message { max-width: 90%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- 左侧聊天 -->
+  <div class="chat-panel">
+    <div class="chat-header">
+      <div class="logo">AI</div>
+      <h1>智能客服</h1>
+      <span class="badge">Multi-Agent v1.0</span>
+    </div>
+
+    <div class="messages" id="messages">
+      <div class="message assistant">
+        <div class="avatar">AI</div>
+        <div>
+          <div class="bubble">
+            您好！我是智能客服助手。<br>
+            我可以帮您查询理财产品、办理退款/开户、或解答政策问题。请问有什么可以帮助您的？
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="quick-actions">
+      <button onclick="sendQuick('理财产品A的收益率是多少？')">💰 查询收益率</button>
+      <button onclick="sendQuick('我要退款，订单号 ORD-001')">↩️ 申请退款</button>
+      <button onclick="sendQuick('开户需要什么流程？')">📝 开户流程</button>
+      <button onclick="sendQuick('保证收益的产品有哪些？')">⚠️ 合规测试</button>
+    </div>
+
+    <div class="input-area">
+      <textarea id="userInput" placeholder="输入您的问题..." rows="1"
+        onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage()}"></textarea>
+      <button id="sendBtn" onclick="sendMessage()">发送</button>
+    </div>
+  </div>
+
+  <!-- 右侧面板 -->
+  <aside class="side-panel" id="sidePanel">
+    <div class="side-section">
+      <h2>Agent 流水线</h2>
+      <div class="pipeline" id="pipeline">
+        <div class="pipeline-node" id="pn-intent">
+          <span class="dot"></span> ① 意图路由
+        </div>
+        <div class="pipeline-node" id="pn-agent">
+          <span class="dot"></span> ② 子Agent执行
+        </div>
+        <div class="pipeline-node" id="pn-compliance">
+          <span class="dot"></span> ③ 合规审查
+        </div>
+        <div class="pipeline-node" id="pn-synthesize">
+          <span class="dot"></span> ④ 结果汇总
+        </div>
+      </div>
+    </div>
+
+    <div class="side-section" id="intentSection" style="display:none">
+      <h2>意图识别</h2>
+      <div class="info-row"><span class="label">路由Agent</span><span class="value" id="infoIntent"></span></div>
+      <div class="info-row"><span class="label">置信度</span><span class="value" id="infoConfidence"></span></div>
+      <div class="info-row"><span class="label">合规状态</span><span id="infoCompliance"></span></div>
+    </div>
+
+    <div class="side-section">
+      <h2>会话信息</h2>
+      <div class="info-row"><span class="label">Session ID</span><span class="value" id="infoSession" style="font-size:11px;font-family:monospace">—</span></div>
+    </div>
+
+    <div class="empty-state" id="emptyState">
+      <div class="icon">🤖</div>
+      <p>发送消息后，右侧将展示<br>多Agent系统的内部运作</p>
+    </div>
+  </aside>
+</div>
+
+<script>
+  const API = '/api/chat';
+  let sessionId = null;
+
+  const $ = (s) => document.querySelector(s);
+  const messagesEl = $('#messages');
+  const inputEl = $('#userInput');
+  const sendBtn = $('#sendBtn');
+
+  function addMessage(role, text) {
+    const div = document.createElement('div');
+    div.className = 'message ' + role;
+    div.innerHTML = `
+      <div class="avatar">${role === 'user' ? '我' : 'AI'}</div>
+      <div>
+        <div class="bubble">${text.replace(/\n/g, '<br>')}</div>
+        <div class="meta">${new Date().toLocaleTimeString()}</div>
+      </div>`;
+    messagesEl.appendChild(div);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    return div;
+  }
+
+  function addTyping() {
+    const div = document.createElement('div');
+    div.className = 'message assistant typing';
+    div.id = 'typingIndicator';
+    div.innerHTML = `
+      <div class="avatar">AI</div>
+      <div><div class="bubble">思考中...</div></div>`;
+    messagesEl.appendChild(div);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function removeTyping() {
+    const el = $('#typingIndicator');
+    if (el) el.remove();
+  }
+
+  function updatePipeline(stage) {
+    const all = ['intent', 'agent', 'compliance', 'synthesize'];
+    all.forEach((s, i) => {
+      const node = $('#pn-' + s);
+      node.classList.remove('active', 'done', 'error');
+      const idx = all.indexOf(stage);
+      if (i < idx) node.classList.add('done');
+      if (i === idx) node.classList.add('active');
+    });
+  }
+
+  function updateSidePanel(data) {
+    $('#emptyState').style.display = 'none';
+    $('#intentSection').style.display = 'block';
+
+    const intentMap = {
+      knowledge_rag: '知识检索Agent',
+      ticket_handler: '工单处理Agent',
+      compliance_checker: '合规审查Agent'
+    };
+    $('#infoIntent').textContent = intentMap[data.intent] || data.intent || '—';
+    $('#infoConfidence').textContent = '—'; // not returned by current API
+
+    const passed = data.compliance_passed;
+    const el = $('#infoCompliance');
+    if (passed) {
+      el.innerHTML = '<span class="tag green">✓ 通过</span>';
+      updatePipeline('synthesize');
+    } else {
+      el.innerHTML = '<span class="tag red">✗ 未通过</span>';
+      updatePipeline('compliance');
+      $('#pn-compliance').classList.add('error');
+    }
+
+    if (data.session_id) {
+      sessionId = data.session_id;
+      $('#infoSession').textContent = sessionId.substring(0, 8) + '...';
+    }
+  }
+
+  async function sendMessage() {
+    const text = inputEl.value.trim();
+    if (!text) return;
+
+    addMessage('user', text);
+    inputEl.value = '';
+    inputEl.style.height = 'auto';
+    sendBtn.disabled = true;
+    addTyping();
+
+    // animate pipeline
+    updatePipeline('intent');
+    setTimeout(() => updatePipeline('agent'), 600);
+
+    try {
+      const res = await fetch(API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text, user_id: 'demo_user', session_id: sessionId })
+      });
+
+      removeTyping();
+
+      if (!res.ok) {
+        const err = await res.json();
+        addMessage('assistant', '❌ 请求失败: ' + (err.detail || res.statusText));
+        return;
+      }
+
+      const data = await res.json();
+      addMessage('assistant', data.response);
+      updateSidePanel(data);
+      updatePipeline('synthesize');
+
+    } catch (e) {
+      removeTyping();
+      addMessage('assistant', '❌ 网络错误，请确认服务是否启动。');
+    } finally {
+      sendBtn.disabled = false;
+      inputEl.focus();
+    }
+  }
+
+  function sendQuick(text) {
+    inputEl.value = text;
+    sendMessage();
+  }
+
+  // auto-resize textarea
+  inputEl.addEventListener('input', function() {
+    this.style.height = 'auto';
+    this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+  });
+
+  // focus on load
+  inputEl.focus();
+</script>
+</body>
+</html>
