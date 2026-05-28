@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal, TypedDict
 
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, StateGraph
 from langgraph.graph.message import add_messages
@@ -77,6 +77,32 @@ class SupervisorNode:
         result = await ticket_agent.create_ticket(ticket_info, state.get("user_id", "anonymous"))
         return result
 
+    async def _generate_fallback_response(self, state: AgentState) -> str:
+        """当无 Agent 产生字符串输出时（如直达合规路径且合规通过），基于用户消息生成回复"""
+        messages = state.get("messages", [])
+        user_msg = messages[-1].content if messages else ""
+        intent_info = state.get("sub_results", {}).get("intent_router", {})
+
+        prompt = f"""用户发送了以下消息，系统已完成合规审查。请生成简短、专业的客服回复。
+
+用户消息：{user_msg}
+意图分类：{intent_info.get('primary', 'unknown')} - {intent_info.get('secondary', 'unknown')}
+
+要求：
+- 回复应礼貌、专业
+- 如果涉及安全/欺诈/违规举报，告知用户已记录并将由专人跟进处理
+- 不超过100字"""
+
+        try:
+            response = await self.llm.ainvoke([HumanMessage(content=prompt)])
+            content = response.content
+            if isinstance(content, str) and content.strip():
+                return content.strip()
+        except Exception:
+            pass
+
+        return "您的问题已收到，我们将尽快为您处理。如有紧急情况，请拨打客服热线。"
+
     @trace_agent_call("supervisor_synthesize")
     async def synthesize_response(self, state: AgentState) -> AgentState:
         """汇总子Agent结果，生成最终回复。合规失败时自动创建真实升级工单。"""
@@ -99,7 +125,10 @@ class SupervisorNode:
             for agent_name, result in sub_results.items():
                 if result and isinstance(result, str):
                     result_parts.append(result)
-            final_response = "\n\n".join(result_parts) if result_parts else "抱歉，暂时无法处理您的请求，请稍后重试。"
+            if result_parts:
+                final_response = "\n\n".join(result_parts)
+            else:
+                final_response = await self._generate_fallback_response(state)
 
         return {
             **state,
