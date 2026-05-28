@@ -167,6 +167,7 @@ class ChatResponse(BaseModel):
     response: str
     session_id: str
     intent: str
+    confidence: float
     compliance_passed: bool
 
 
@@ -184,6 +185,7 @@ async def chat(request: ChatRequest):
             response="您好！请问有什么可以帮助您的？您可以输入具体的问题，例如：\n- 理财产品A的收益率是多少？\n- 我要退款\n- 开户需要什么流程？",
             session_id=request.session_id or str(uuid.uuid4()),
             intent="system",
+            confidence=0.0,
             compliance_passed=True,
         )
 
@@ -214,12 +216,18 @@ async def chat(request: ChatRequest):
 
     final_response = result.get("final_response", "系统处理异常，请稍后重试")
 
+    # 从 sub_results 中提取置信度
+    sub_results = result.get("sub_results", {})
+    intent_info = sub_results.get("intent_router", {})
+    confidence = intent_info.get("confidence", 0.0) if isinstance(intent_info, dict) else 0.0
+
     await short_term_memory.add_message(session_id, "assistant", final_response)
 
     return ChatResponse(
         response=final_response,
         session_id=session_id,
         intent=result.get("intent", "unknown"),
+        confidence=confidence,
         compliance_passed=result.get("compliance_passed", True),
     )
 

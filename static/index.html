@@ -331,7 +331,14 @@
       compliance_checker: '合规审查Agent'
     };
     $('#infoIntent').textContent = intentMap[data.intent] || data.intent || '—';
-    $('#infoConfidence').textContent = '—'; // not returned by current API
+    const confidence = data.confidence;
+    if (confidence > 0) {
+      $('#infoConfidence').textContent = (confidence * 100).toFixed(0) + '%';
+      $('#infoConfidence').style.color = confidence >= 0.8 ? 'var(--success)' : confidence >= 0.5 ? 'var(--warning)' : 'var(--danger)';
+    } else {
+      $('#infoConfidence').textContent = '—';
+      $('#infoConfidence').style.color = '';
+    }
 
     const passed = data.compliance_passed;
     const el = $('#infoCompliance');
