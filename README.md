@@ -109,6 +109,7 @@ python-impl/
 - 多级意图分类：一级（咨询/投诉/交易/账户/合规）→ 二级（具体业务）
 - 提取关键实体：产品名、订单号、金额等
 - 输出路由建议：knowledge_rag / ticket_handler / compliance_checker
+- 安全/欺诈类消息直接路由到 compliance_checker，跳过知识检索和工单处理
 - 解析失败安全降级为 knowledge_rag
 
 #### 2. KnowledgeRAGAgent — 知识检索
@@ -140,6 +141,7 @@ python-impl/
 - 检测到 PII 自动脱敏，合规失败自动创建升级工单
 - 同时检查 Agent 输出和用户原始消息，确保 PII 不论路由到哪个 Agent 都能被捕获
 - 跳过工单输出审查，避免"合规失败 → 创建工单 → 工单含违规原文 → 合规再失败"的死循环
+- 支持直达路由：安全/欺诈类消息可由 IntentRouter 直接分发到合规审查，绕过 RAG 和工单
 
 #### Supervisor — 编排与汇总
 
@@ -147,6 +149,7 @@ python-impl/
 
 - 通过 StateGraph 有向图连接 4 个 Agent，定义执行顺序
 - 合规通过时合并各 Agent 输出生成最终回复
+- 直达合规路径（如安全/欺诈举报）无 Agent 字符串输出时，由 LLM 生成上下文相关的回退响应
 - 合规模块自动创建真实升级工单（TK- 编号），用户可凭工单号查询进度
 - 支持 MemorySaver 检查点，可中断/恢复执行
 
