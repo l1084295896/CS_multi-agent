@@ -60,6 +60,49 @@ class TestIntentRouterAgent:
         result = await agent.process(state)
         assert result == state
 
+    @pytest.mark.asyncio
+    async def test_confidence_flows_to_sub_results(self, mock_llm):
+        """验证置信度正确写入 sub_results.intent_router.confidence"""
+        mock_llm.ainvoke.return_value = AIMessage(content=json.dumps({
+            "primary_intent": "transaction",
+            "secondary_intent": "refund_request",
+            "confidence": 0.72,
+            "entities": {"order_id": "ORD-001"},
+            "suggested_agent": "ticket_handler",
+        }))
+        agent = IntentRouterAgent(mock_llm)
+        state = {"messages": [HumanMessage(content="我要退款")]}
+        result = await agent.process(state)
+
+        intent_info = result["sub_results"]["intent_router"]
+        assert intent_info["confidence"] == 0.72
+        assert intent_info["primary"] == "transaction"
+
+    @pytest.mark.asyncio
+    async def test_confidence_zero_on_parse_failure(self, mock_llm):
+        """JSON 解析失败时置信度应降级为 0.0"""
+        mock_llm.ainvoke.return_value = AIMessage(content="invalid json {{{")
+        agent = IntentRouterAgent(mock_llm)
+        state = {"messages": [HumanMessage(content="测试")]}
+        result = await agent.process(state)
+
+        intent_info = result["sub_results"]["intent_router"]
+        assert intent_info["confidence"] == 0.0
+        assert intent_info["primary"] == "unknown"
+
+    @pytest.mark.asyncio
+    async def test_confidence_missing_key_defaults_zero(self, mock_llm):
+        """LLM 返回 JSON 缺少 confidence 字段时默认 0.0"""
+        mock_llm.ainvoke.return_value = AIMessage(content=json.dumps({
+            "primary_intent": "consultation",
+            "secondary_intent": "faq",
+            "entities": {},
+            "suggested_agent": "knowledge_rag",
+        }))
+        agent = IntentRouterAgent(mock_llm)
+        result = await agent.classify("测试")
+        assert result.confidence == 0.0
+
 
 class TestKnowledgeRAGAgent:
     @pytest.mark.asyncio

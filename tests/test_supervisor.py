@@ -6,6 +6,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from langchain_core.messages import AIMessage, HumanMessage
+
 from agents.supervisor import create_supervisor_graph, route_to_agent, SupervisorNode
 from agents.ticket_handler import TicketHandlerAgent
 from memory.long_term import LongTermMemory
@@ -84,11 +86,46 @@ class TestSupervisorNode:
 
     @pytest.mark.asyncio
     async def test_synthesize_no_results(self, mock_llm):
+        """无字符串结果、无用户消息时走回退响应（LLM 生成或兜底文案）"""
+        mock_llm.ainvoke.return_value = AIMessage(content="您的问题已收到，我们将尽快处理。")
         supervisor = SupervisorNode(mock_llm)
 
         state = {"sub_results": {}, "compliance_passed": True}
         result = await supervisor.synthesize_response(state)  # type: ignore[arg-type]
-        assert "抱歉" in result["final_response"]
+        assert "抱歉" not in result["final_response"]
+
+    @pytest.mark.asyncio
+    async def test_synthesize_direct_compliance_path(self, mock_llm):
+        """直达合规路径且合规通过时，用 LLM 生成有意义的回复"""
+        mock_llm.ainvoke.return_value = AIMessage(content="您举报的安全问题已记录，我们的风控团队将在1个工作日内与您联系。")
+        supervisor = SupervisorNode(mock_llm)
+
+        state = {
+            "sub_results": {
+                "intent_router": {"primary": "compliance", "secondary": "fraud_report"},
+                "compliance": {"passed": True, "risk_level": "low", "violations": []},
+            },
+            "compliance_passed": True,
+            "messages": [HumanMessage(content="我怀疑有人盗刷了我的银行卡")],
+        }
+        result = await supervisor.synthesize_response(state)  # type: ignore[arg-type]
+        assert "抱歉" not in result["final_response"]
+        assert len(result["final_response"]) > 10
+
+    @pytest.mark.asyncio
+    async def test_synthesize_fallback_llm_exception(self, mock_llm):
+        """LLM 回退响应抛异常时，返回兜底文案"""
+        mock_llm.ainvoke.side_effect = Exception("LLM timeout")
+        supervisor = SupervisorNode(mock_llm)
+
+        state = {
+            "sub_results": {},
+            "compliance_passed": True,
+            "messages": [HumanMessage(content="测试消息")],
+        }
+        result = await supervisor.synthesize_response(state)  # type: ignore[arg-type]
+        assert "抱歉" not in result["final_response"]
+        assert len(result["final_response"]) > 0
 
 
 class TestGraphConstruction:

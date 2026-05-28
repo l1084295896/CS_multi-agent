@@ -64,6 +64,74 @@ class TestChatEndpoint:
         response = api_client.post("/api/chat", json={"user_id": "u1"})
         assert response.status_code == 422
 
+    def test_chat_returns_confidence(self, api_client):
+        """验证 API 响应中包含置信度字段"""
+        from api import main as api_module
+
+        api_module.graph = AsyncMock()
+        api_module.graph.ainvoke = AsyncMock(return_value={
+            "final_response": "回复内容",
+            "intent": "knowledge_rag",
+            "compliance_passed": True,
+            "sub_results": {
+                "intent_router": {
+                    "primary": "consultation",
+                    "secondary": "product_inquiry",
+                    "confidence": 0.95,
+                },
+            },
+        })
+
+        response = api_client.post("/api/chat", json={
+            "user_id": "u1",
+            "message": "理财产品A收益怎么样？",
+        })
+        assert response.status_code == 200
+        data = response.json()
+        assert data["confidence"] == 0.95
+        assert data["intent"] == "knowledge_rag"
+        assert data["compliance_passed"] is True
+
+    def test_chat_confidence_zero_when_missing(self, api_client):
+        """sub_results 中无置信度时默认返回 0.0"""
+        from api import main as api_module
+
+        api_module.graph = AsyncMock()
+        api_module.graph.ainvoke = AsyncMock(return_value={
+            "final_response": "回复内容",
+            "intent": "knowledge_rag",
+            "compliance_passed": True,
+            "sub_results": {},
+        })
+
+        response = api_client.post("/api/chat", json={
+            "user_id": "u1",
+            "message": "你好",
+        })
+        assert response.status_code == 200
+        data = response.json()
+        assert data["confidence"] == 0.0
+
+    def test_chat_confidence_zero_when_intent_not_dict(self, api_client):
+        """intent_router 结果非 dict 时安全降级为 0.0"""
+        from api import main as api_module
+
+        api_module.graph = AsyncMock()
+        api_module.graph.ainvoke = AsyncMock(return_value={
+            "final_response": "回复内容",
+            "intent": "knowledge_rag",
+            "compliance_passed": True,
+            "sub_results": {"intent_router": "not a dict"},
+        })
+
+        response = api_client.post("/api/chat", json={
+            "user_id": "u1",
+            "message": "测试",
+        })
+        assert response.status_code == 200
+        data = response.json()
+        assert data["confidence"] == 0.0
+
 
 class TestHistoryEndpoint:
     def test_history_returns_session_id(self, api_client):
